@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450">
+  <rect width="800" height="450" fill="#263e35"/>
+  <path d="M0 75H800M0 150H800M0 225H800M0 300H800M0 375H800M80 0V450M160 0V450M240 0V450M320 0V450M400 0V450M480 0V450M560 0V450M640 0V450M720 0V450" stroke="#a9bda8" stroke-opacity=".12"/>
+  <circle cx="400" cy="225" r="54" fill="none" stroke="#d9e3d3" stroke-opacity=".8"/>
+  <path d="M390 205v40l31-20z" fill="#d9e3d3"/>
+  <text x="400" y="315" fill="#b9cbb9" font-family="Arial, sans-serif" font-size="13" letter-spacing="3" text-anchor="middle">YOUR VIDEO HERE</text>
+</svg>
