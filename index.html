@@ -1,0 +1,615 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ProtoActions: A Minimal, Formal Set of Composable Primitives for Long-Horizon Robotic Manipulation</title>
+<meta name="description" content="ProtoActions: eight formal manipulation primitives with automatically derived rewards. One network per primitive, trained on a GPU in myGym 5.0, composes into long-horizon tasks on a Unitree G1 humanoid.">
+<meta property="og:title" content="ProtoActions: Composable Primitives for Long-Horizon Robotic Manipulation">
+<meta property="og:description" content="Eight formal manipulation primitives with derived rewards. A library of per-primitive networks solves an eight-part chain with about nine times fewer training steps.">
+<meta property="og:image" content="media/figures/fig_chain_strip.png">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<nav class="nav" aria-label="Sections">
+  <div class="wrap">
+    <a class="brand" href="#top">ProtoActions</a>
+    <a class="link" href="#abstract">Abstract</a>
+    <a class="link" href="#videos">Videos</a>
+    <a class="link" href="#exp1">Experiment 1</a>
+    <a class="link" href="#exp2">Experiment 2</a>
+    <a class="link" href="#exp3">Experiment 3</a>
+    <a class="link" href="#blocks">Building blocks</a>
+    <a class="link" href="#cite">Cite</a>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1><span class="name">ProtoActions</span>: A Minimal, Formal Set of Composable Primitives for Long-Horizon Robotic Manipulation</h1>
+    <p class="authors">Michal Vavrecka</p>
+    <p class="affil">Czech Institute of Informatics, Robotics and Cybernetics (CIIRC), Czech Technical University in Prague</p>
+    <p class="venue">Manuscript prepared for IEEE Robotics and Automation Letters, 2026</p>
+    <div class="buttons">
+      <a class="button" href="https://github.com/incognite-lab/myGym">Code: myGym 5.0</a>
+      <a class="button ghost" href="#videos">Videos</a>
+      <a class="button ghost" href="#exp1">Results</a>
+      <a class="button ghost" href="#cite">BibTeX</a>
+    </div>
+  </div>
+</header>
+
+<main>
+
+<!-- ───────────────────────────── abstract ───────────────────────────── -->
+<section class="plain" id="abstract">
+  <div class="wrap"><div class="narrow">
+    <h2>Abstract</h2>
+    <p class="lead">A monolithic policy has to discover the structure of a long manipulation task from its reward, and it learns every new task from zero. <strong>ProtoActions</strong> are a minimal formal set of eight parameterized manipulation primitives: Approach, Withdraw, Grasp, Drop, Move, Rotate, Transform and Follow.</p>
+    <p>Each primitive has an <em>Init</em> and a <em>Goal</em> state written in predicates, and a reward derived from them, the <em>Protoreward</em>. A task is a chain of letters such as <span class="chain">AGMD</span>. Chains are checked symbolically, generated procedurally and trained without a hand-written reward. We prove the set irreducible and expressively complete for rigid-body manipulation.</p>
+    <p>A GPU-parallel implementation in myGym trains one network per ProtoAction with the multi-network learners MultiPPO and MultiACKTR. On a Unitree G1 humanoid the networks solve chains of up to four primitives in 99.5–100&nbsp;% of episodes, compose into a chain they were never trained on, and form a library that cuts the training cost of every longer chain. Final success does not differ significantly from training every chain from scratch: the gain is training cost.</p>
+    </div>
+    <div class="stats">
+      <div class="stat">
+        <div class="value">99.9 <span class="unit">%</span></div>
+        <div class="label">success on the four-primitive chain AGMR with one network per ProtoAction and no hand-written reward. Joint-space PPO with a hand-shaped reward reaches 6.0&nbsp;%.</div>
+      </div>
+      <div class="stat">
+        <div class="value">98.5 <span class="unit">%</span></div>
+        <div class="label">success on AGMR <em>before any training on it</em>, assembled from a library of four networks that had never acted together.</div>
+      </div>
+      <div class="stat">
+        <div class="value">9× <span class="unit">fewer steps</span></div>
+        <div class="label">for a chain that grows from one ProtoAction to eight: 27.5 million steps with the library against at least 241.8 million from scratch.</div>
+      </div>
+      <div class="stat">
+        <div class="value">207,000 <span class="unit">steps/s</span></div>
+        <div class="label">for one MultiPPO training with 4,096 worlds on one RTX&nbsp;5060&nbsp;Ti. Both studies of the paper, 24 billion steps, took 24.5 hours.</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────── best results ───────────────────────────── -->
+<section id="videos">
+  <div class="wrap">
+    <p class="kicker">After training</p>
+    <h2>The trained ProtoAction library</h2>
+    <p class="narrow">Every clip shows networks trained on Protorewards only, one small network (two hidden layers of 64 units) per ProtoAction. The strip above each picture names the active network. The object is green, the target red.</p>
+    <div class="videos three">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_library_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_library_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>Eight ProtoActions in one episode.</strong> The chain <span class="chain">AGMDWAGR</span>: pick, place, release, withdraw, approach and grasp again, turn to a floating target pose. Six networks, solved in 201 steps.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp1_agmr_library_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp1_agmr_library_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>Move, then rotate.</strong> The chain <span class="chain">AGMR</span> played by the library of four networks, solved in 49 steps. The library solved 98.5&nbsp;% of this chain before any training on it. Recorded in PyBullet, a second simulator.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp3_library_sixteen_tasks.jpg" width="1280" height="1064">
+          <source src="media/videos/exp3_library_sixteen_tasks.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>Sixteen generated tasks, six networks.</strong> One solved episode of every task the PRAG generator gives for six ProtoActions, all played by the same library.</figcaption>
+      </figure>
+    </div>
+    <figure class="picture">
+      <img src="media/figures/fig_chain_strip.png" width="1217" height="135" loading="lazy" alt="Nine pictures of the humanoid robot from the start of the episode to the end of Rotate, each labelled with the active ProtoAction: Approach, Grasp, Move, Drop, Withdraw, Approach, Grasp, Rotate.">
+      <figcaption>The eight-part chain of the first clip, one picture at the end of every ProtoAction.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<!-- ───────────────────────────── experiment 1 ───────────────────────────── -->
+<section id="exp1">
+  <div class="wrap">
+    <p class="kicker">Experiment 1</p>
+    <h2>Three tasks, eight methods</h2>
+    <div class="narrow">
+      <p><strong>Question.</strong> Do Protorewards and <em>Goal</em> predicates suffice to train a chain without a hand-written reward, and do networks trained in different chains compose into a chain none of them has seen?</p>
+      <p><strong>Setup.</strong> A Unitree G1 with a fixed base brings an object to a target position (<span class="chain">AGM</span>), to a target position and orientation (<span class="chain">AGR</span>), or moves and then rotates it (<span class="chain">AGMR</span>). Four methods for each of two learner families, PPO and ACKTR, seven seeds each, 78.6 million steps per task:</p>
+      <ul class="points">
+        <li><strong>Classical:</strong> one network per task with a staged reward written by hand for that task.</li>
+        <li><strong>Classical, pose steps:</strong> the same with Cartesian actions, a strong baseline that removes most of the kinematic difficulty of turning an object.</li>
+        <li><strong>Multi, from scratch:</strong> one network per ProtoAction, trained on Protorewards and switched by the <em>Goal</em> predicates, every task on its own.</li>
+        <li><strong>Multi ProtoAction:</strong> one library of four networks built by the generated curriculum A → AG → AGM → AGR. AGMR is withheld and assembled from the finished library.</li>
+      </ul>
+    </div>
+
+    <div class="videos one">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp1_agmr_ppo_family.jpg" width="1280" height="1064">
+          <source src="media/videos/exp1_agmr_ppo_family.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>AGMR, the same scene, four PPO methods.</strong> PPO classical does not solve it; PPO classical with pose steps needs 82 steps, MultiPPO from scratch 82, MultiPPO ProtoAction 49. Final networks of seed 1, recorded in PyBullet.</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-wrap">
+      <table class="dense">
+        <caption><strong>Results at equal budget</strong> (7 seeds). Final success in % of 4,096 scenes, mean ± SD. Steps until 80&nbsp;% success: median over the seeds that reached it, with their number when not all did.</caption>
+        <thead>
+          <tr>
+            <th rowspan="2">Method</th>
+            <th rowspan="2">Networks</th>
+            <th rowspan="2">Hand-written<br>rewards</th>
+            <th class="group" colspan="3">Final success (%)</th>
+            <th class="group" colspan="3">Steps to 80 % (millions)</th>
+            <th class="left-rule" rowspan="2">All tasks at 80 %<br>(million steps)</th>
+          </tr>
+          <tr>
+            <th class="left-rule">AGM</th><th>AGR</th><th>AGMR</th>
+            <th class="left-rule">AGM</th><th>AGR</th><th>AGMR</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>PPO classical</td><td>3</td><td>3</td><td class="left-rule best">100.0 ± 0.0</td><td>96.0 ± 3.0</td><td>6.0 ± 3.7</td><td class="left-rule">3.9</td><td>47.2</td><td>– (0/7)</td><td class="left-rule">– (0/7)</td></tr>
+          <tr><td>PPO classical, pose steps</td><td>3</td><td>3</td><td class="left-rule best">100.0 ± 0.0</td><td class="best">99.7 ± 0.3</td><td>91.2 ± 11.4</td><td class="left-rule">5.9</td><td>17.7</td><td>39.3 (6/7)</td><td class="left-rule">68.8 ± 14.1 (6/7)</td></tr>
+          <tr><td>MultiPPO from scratch</td><td>10</td><td>0</td><td class="left-rule best">100.0 ± 0.0</td><td>99.5 ± 0.2</td><td class="best">99.9 ± 0.1</td><td class="left-rule">5.9</td><td>5.9</td><td>7.9</td><td class="left-rule">20.5 ± 4.4</td></tr>
+          <tr><td>MultiPPO ProtoAction</td><td>4</td><td>0</td><td class="left-rule">99.3 ± 0.7</td><td>99.3 ± 0.7</td><td>99.0 ± 0.7</td><td class="left-rule">15.7 <sup>a</sup></td><td>2.0 <sup>b</sup></td><td>0.0 <sup>b</sup></td><td class="left-rule">20.5 ± 2.5</td></tr>
+          <tr class="sep"><td>ACKTR classical</td><td>3</td><td>3</td><td class="left-rule">71.4 ± 48.8</td><td>80.9 ± 36.6</td><td>24.8 ± 26.8</td><td class="left-rule">3.9 (5/7)</td><td>35.4 (6/7)</td><td>– (0/7)</td><td class="left-rule">– (0/7)</td></tr>
+          <tr><td>ACKTR classical, pose steps</td><td>3</td><td>3</td><td class="left-rule">85.7 ± 37.8</td><td class="best">99.9 ± 0.3</td><td>99.3 ± 1.1</td><td class="left-rule">11.8 (6/7)</td><td>23.6</td><td>31.5</td><td class="left-rule">71.1 ± 14.7 (6/7)</td></tr>
+          <tr><td>MultiACKTR from scratch</td><td>10</td><td>0</td><td class="left-rule best">99.4 ± 1.0</td><td>85.5 ± 37.7</td><td class="best">99.9 ± 0.0</td><td class="left-rule">11.8</td><td>12.8 (6/7)</td><td>11.8</td><td class="left-rule">39.6 ± 3.8 (6/7)</td></tr>
+          <tr><td>MultiACKTR ProtoAction</td><td>4</td><td>0</td><td class="left-rule">90.7 ± 7.4</td><td>98.5 ± 1.6</td><td>93.8 ± 5.7</td><td class="left-rule">35.4 <sup>a</sup></td><td>3.9 <sup>b</sup></td><td>0.0 <sup>b</sup></td><td class="left-rule">49.4 ± 8.7</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note"><sup>a</sup> Counted from the start of the curriculum, including its stages A and AG. <sup>b</sup> Steps of the task's own stage, given the library of the earlier stages; 0.0 means the task is above 80&nbsp;% before any training on it. Best of each family in bold.</p>
+
+    <div class="narrow">
+      <h3>What it shows</h3>
+      <ul class="points">
+        <li><strong>Protorewards replace hand-written rewards.</strong> MultiPPO from scratch uses none and solves all three tasks in 99.5–100&nbsp;% of the scenes, reaching 80&nbsp;% after 5.9 to 7.9 million steps. Classical PPO ends at 6.0&nbsp;% on AGMR; with pose steps it reaches 91.2&nbsp;%, after five times the steps of the modular method.</li>
+        <li><strong>Composition without training.</strong> Assembled into AGMR, the four library networks solve 98.5 ± 1.0&nbsp;% of the scenes before any training on this chain (lowest seed 96.9&nbsp;%). Networks exchanged between separate from-scratch runs give 97.6&nbsp;% and 99.7&nbsp;%.</li>
+        <li><strong>Composition needs the coupling lemma.</strong> When a held object follows the gripper's orientation only in chains with Rotate, the simulator's default, Move meets turned objects it never saw and the composed library drops to 90.0&nbsp;%, exchanged networks to 73.5&nbsp;% and 68.3&nbsp;%. The formalism traced the failure to one primitive and one state variable.</li>
+        <li><strong>Second simulator.</strong> Run unchanged in PyBullet, MultiPPO ProtoAction solves 99.7 ± 0.5&nbsp;% of AGMR, MultiPPO from scratch 91.1 ± 13.7&nbsp;%, classical PPO with pose steps 85.0 ± 14.4&nbsp;% and classical PPO 4.7 ± 5.0&nbsp;%.</li>
+      </ul>
+    </div>
+
+    <figure class="picture small">
+      <img src="media/figures/fig_composition.png" width="600" height="352" loading="lazy" alt="Dot plot of success on AGMR for networks that were never trained together. With rigid coupling: 98.5, 97.6 and 99.7 percent; reference trained together 99.9 percent. With the simulator default: 90.0, 73.5 and 68.3 percent.">
+      <figcaption>AGMR composed from MultiPPO networks that were never trained together. One dot per seed; bar and number are the mean of seven seeds.</figcaption>
+    </figure>
+
+    <div class="videos two">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp1_agmr_pose_steps_vs_library.jpg" width="1280" height="532">
+          <source src="media/videos/exp1_agmr_pose_steps_vs_library.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>Classical PPO with pose steps against the library.</strong> The first stored scene this baseline failed in PyBullet; the library solves it in 56 steps. It shows how the baseline fails, not how often.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp1_agmr_scratch_vs_library.jpg" width="1280" height="532">
+          <source src="media/videos/exp1_agmr_scratch_vs_library.mp4" type="video/mp4">
+        </video>
+        <figcaption><strong>MultiPPO from scratch against the library.</strong> The first stored scene the from-scratch networks failed in PyBullet; the library solves it in 54 steps.</figcaption>
+      </figure>
+    </div>
+
+    <details>
+      <summary>The ACKTR family on the same scene, and learning curves</summary>
+      <div class="videos one">
+        <figure class="clip">
+          <video controls muted loop playsinline preload="none" poster="media/posters/exp1_agmr_acktr_family.jpg" width="1280" height="1064">
+            <source src="media/videos/exp1_agmr_acktr_family.mp4" type="video/mp4">
+          </video>
+          <figcaption>ACKTR classical (not solved), ACKTR classical with pose steps (69 steps), MultiACKTR from scratch (76), MultiACKTR ProtoAction (89).</figcaption>
+        </figure>
+      </div>
+      <figure class="picture">
+        <img src="media/figures/fig_learning_curves_ppo.png" loading="lazy" alt="Learning curves of the four PPO methods on AGM, AGR and AGMR.">
+        <figcaption>Learning curves of the PPO family on the three tasks.</figcaption>
+      </figure>
+    </details>
+
+    <div class="limits narrow">
+      <p class="head">What it does not show</p>
+      <ul class="points">
+        <li>Counted from zero, the curriculum is not faster on these short chains: all three tasks are above 80&nbsp;% after 20.5 million steps with either modular method, and the networks trained from scratch end 0.2 to 0.9 points higher.</li>
+        <li>MultiACKTR learns all tasks, but less reliably. Classical ACKTR with pose steps (99.3&nbsp;%) is better on AGMR than the MultiACKTR curriculum (93.8&nbsp;%): composition can only be as good as the primitives that enter it.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────── experiment 2 ───────────────────────────── -->
+<section id="exp2">
+  <div class="wrap">
+    <p class="kicker">Experiment 2</p>
+    <h2>A chain that grows</h2>
+    <div class="narrow">
+      <p><strong>Question.</strong> Does a library of pretrained ProtoActions lower the cost of a new chain, the more so the longer the chain?</p>
+      <p><strong>Setup.</strong> The chain is extended by one ProtoAction per stage: A → AG → AGM → AGMD → AGMDW → AGMDWA → AGMDWAG → AGMDWAGR. Six stages add a new primitive; stages 6 and 7 repeat Approach and Grasp at a new place. Three methods train every stage side by side, seven seeds each:</p>
+      <ul class="points">
+        <li><span class="dot classical"></span><strong>PPO classical:</strong> one new network per stage with a staged hand-written reward.</li>
+        <li><span class="dot scratch"></span><strong>MultiPPO from scratch:</strong> one network per ProtoAction, all new in every stage.</li>
+        <li><span class="dot library"></span><strong>MultiPPO ProtoAction (library):</strong> the networks are kept; only the network of the new ProtoAction is trained and the others are frozen. A repeated ProtoAction is first tested as it is and trained only below 90&nbsp;%.</li>
+      </ul>
+      <p>A method has reached a stage at 90&nbsp;% success in two evaluations in a row. The stage ends for all three when two of them have reached it, or after 100.3 million steps.</p>
+    </div>
+
+    <figure class="picture">
+      <img src="media/figures/fig_chain_stages.png" width="1217" height="337" loading="lazy" alt="Four panels against the ProtoAction added in each stage. Steps until 90 percent success stay within a few million for MultiPPO ProtoAction and rise to about 94 million for MultiPPO from scratch. Summed over the stages: 28 million against at least 242 and 252 million. Success in the GPU simulator at the last stage: 94, 86 and 72 percent. In PyBullet: 79, 13 and 11 percent.">
+      <figcaption>(a) Steps of a stage until 90&nbsp;% success: median, bars from the lowest to the highest seed. (b) These steps summed over the stages so far. A hollow marker is a lower bound. (c) Success at the end of the stage in the GPU simulator and (d) of the same networks in PyBullet, mean ± SD.</figcaption>
+    </figure>
+
+    <h4>The full chain AGMDWAGR on the same scene</h4>
+    <div class="videos three">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_library_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_library_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag ok">solved</span><span class="dot library"></span><strong>Library</strong>, 201 steps. Solves 93.8&nbsp;% of the scenes.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_scratch_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_scratch_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag ok">solved</span><span class="dot scratch"></span><strong>MultiPPO from scratch</strong>, 180 steps. Solves 86.1&nbsp;% of the scenes.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_classical_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_classical_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag ok">solved</span><span class="dot classical"></span><strong>PPO classical</strong>, 113 steps. Solves 71.5&nbsp;% of the scenes.</figcaption>
+      </figure>
+    </div>
+
+    <h4>How each method fails</h4>
+    <div class="videos three">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_library_not_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_library_not_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag fail">not solved</span><span class="dot library"></span><strong>Library</strong>, the first stored scene it did not solve.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_scratch_not_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_scratch_not_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag fail">not solved</span><span class="dot scratch"></span><strong>MultiPPO from scratch</strong>, the first stored scene it did not solve.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp2_chain8_classical_not_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp2_chain8_classical_not_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag fail">not solved</span><span class="dot classical"></span><strong>PPO classical</strong>, the first stored scene it did not solve.</figcaption>
+      </figure>
+    </div>
+    <p class="note">The three unsolved clips show different scenes: they show how each method fails, not how often. Unsolved episodes stop mostly at Drop, in 2.2&nbsp;%, 12.4&nbsp;% and 20.2&nbsp;% of the episodes of the full chain for the library, training from scratch and classical PPO.</p>
+
+    <div class="table-wrap">
+      <table class="dense">
+        <caption><strong>Steps and success per stage</strong> (7 seeds). Steps of a stage until 90&nbsp;% success in two evaluations in a row: median, with the number of seeds that reached it when not all did. Success at the end of a stage on 4,096 scenes in the GPU simulator and of the same networks on 100 scenes in PyBullet, mean ± SD.</caption>
+        <thead>
+          <tr>
+            <th rowspan="2">#</th>
+            <th rowspan="2" class="text">Chain</th>
+            <th rowspan="2" class="text">Library<br>trains</th>
+            <th class="group" colspan="3">Steps until 90 % (millions)</th>
+            <th class="group" colspan="3">Success at the end of the stage (%)</th>
+            <th class="group" colspan="3">Same networks in PyBullet (%)</th>
+          </tr>
+          <tr>
+            <th class="left-rule">Classical</th><th>Scratch</th><th>Library</th>
+            <th class="left-rule">Classical</th><th>Scratch</th><th>Library</th>
+            <th class="left-rule">Classical</th><th>Scratch</th><th>Library</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td>1</td><td class="text mono">A</td><td class="text">A</td><td class="left-rule best">2.0</td><td>5.9 (5/7)</td><td>3.9</td><td class="left-rule best">99.9 ± 0.1</td><td>77.6 ± 39.9</td><td class="best">99.9 ± 0.2</td><td class="left-rule best">100.0 ± 0.0</td><td>76.3 ± 41.5</td><td class="best">100.0 ± 0.0</td></tr>
+          <tr><td>2</td><td class="text mono">AG</td><td class="text">G</td><td class="left-rule">5.9</td><td class="best">3.9</td><td class="best">3.9</td><td class="left-rule">99.7 ± 0.2</td><td class="best">100.0 ± 0.0</td><td>99.8 ± 0.2</td><td class="left-rule">99.3 ± 0.8</td><td class="best">100.0 ± 0.0</td><td>99.7 ± 0.5</td></tr>
+          <tr><td>3</td><td class="text mono">AGM</td><td class="text">M</td><td class="left-rule">7.9 (6/7)</td><td>7.9</td><td class="best">5.9</td><td class="left-rule">91.6 ± 17.4</td><td class="best">99.8 ± 0.2</td><td>99.3 ± 0.8</td><td class="left-rule">92.6 ± 15.8</td><td>94.4 ± 4.6</td><td class="best">98.9 ± 2.0</td></tr>
+          <tr><td>4</td><td class="text mono">AGMD</td><td class="text">D</td><td class="left-rule">– (0/7)</td><td>21.6</td><td class="best">5.9</td><td class="left-rule">72.9 ± 9.3</td><td>95.4 ± 1.6</td><td class="best">97.3 ± 2.7</td><td class="left-rule">17.6 ± 6.3</td><td>70.7 ± 14.4</td><td class="best">85.0 ± 6.5</td></tr>
+          <tr><td>5</td><td class="text mono">AGMDW</td><td class="text">W</td><td class="left-rule">– (0/7)</td><td>33.4</td><td class="best">2.0</td><td class="left-rule">73.8 ± 5.6</td><td>93.7 ± 1.0</td><td class="best">97.3 ± 2.6</td><td class="left-rule">17.0 ± 11.7</td><td>68.1 ± 12.0</td><td class="best">84.0 ± 4.8</td></tr>
+          <tr><td>6</td><td class="text mono">AGMDWA</td><td class="text">none; A (1/7)</td><td class="left-rule">– (0/7)</td><td>27.5</td><td class="best">0.0</td><td class="left-rule">64.6 ± 14.4</td><td>94.2 ± 1.9</td><td class="best">96.4 ± 2.6</td><td class="left-rule">18.3 ± 16.1</td><td>54.6 ± 16.9</td><td class="best">82.0 ± 6.6</td></tr>
+          <tr><td>7</td><td class="text mono">AGMDWAG</td><td class="text">none</td><td class="left-rule">– (0/7)</td><td>43.3</td><td class="best">0.0</td><td class="left-rule">67.1 ± 5.6</td><td>93.0 ± 3.1</td><td class="best">95.3 ± 2.4</td><td class="left-rule">19.6 ± 13.6</td><td>39.9 ± 26.1</td><td class="best">78.6 ± 4.9</td></tr>
+          <tr><td>8</td><td class="text mono">AGMDWAGR</td><td class="text">R</td><td class="left-rule">– (0/7)</td><td>94.4 (4/7)</td><td class="best">3.9 (6/7)</td><td class="left-rule">71.5 ± 10.0</td><td>86.1 ± 8.0</td><td class="best">93.8 ± 2.8</td><td class="left-rule">10.7 ± 7.2</td><td>12.9 ± 12.8</td><td class="best">78.6 ± 4.4</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><td colspan="3" class="text">All eight stages, sum per seed (median)</td><td class="left-rule">≥ 251.7</td><td>≥ 241.8</td><td>27.5</td><td class="left-rule" colspan="3"></td><td class="left-rule" colspan="3"></td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="note">Classical = PPO classical, Scratch = MultiPPO from scratch, Library = MultiPPO ProtoAction. A stage that was not reached counts with its whole length in the last row. Best of each group in bold.</p>
+
+    <div class="narrow">
+      <h3>What it shows</h3>
+      <ul class="points">
+        <li><strong>Short chains: no difference.</strong> On A, AG and AGM the three methods reach 90&nbsp;% within one or two evaluations of each other, and classical PPO is the fastest on A.</li>
+        <li><strong>From the fourth ProtoAction on, the library needs the fewest steps.</strong> Its median is 5.9, 2.0, 0, 0 and 3.9 million steps for stages 4 to 8, against 21.6, 33.4, 27.5, 43.3 and 94.4 million for MultiPPO from scratch. Classical PPO did not reach 90&nbsp;% from AGMD on in any seed.</li>
+        <li><strong>About nine times fewer steps in total:</strong> 27.5 million against at least 241.8 million, with 6 networks instead of 31 trained from a random start.</li>
+        <li><strong>Repeated ProtoActions are reused.</strong> The second Approach worked from the library without training in six of seven seeds and the second Grasp in all seven.</li>
+        <li><strong>Transfer to PyBullet.</strong> Chains with Drop carry over worse for every method, and the library keeps the most: 78.6 ± 4.4&nbsp;% of the full chain against 12.9 ± 12.8&nbsp;% and 10.7 ± 7.2&nbsp;%.</li>
+      </ul>
+    </div>
+
+    <details>
+      <summary>Learning curves of every stage</summary>
+      <figure class="picture">
+        <img src="media/figures/fig_chain_learning_curves.png" loading="lazy" alt="Learning curves of the three methods in each of the eight stages.">
+        <figcaption>Success against the steps of the stage, for every stage and method.</figcaption>
+      </figure>
+    </details>
+
+    <div class="limits narrow">
+      <p class="head">What it does not show</p>
+      <ul class="points">
+        <li>Final success of the library is not significantly different from training from scratch in any stage (p ≥ 0.44). The advantage is training cost.</li>
+        <li>With mean instead of sampled actions the library solves 73.1 ± 11.4&nbsp;% of the full chain and training from scratch 90.3 ± 5.3&nbsp;%: as a deterministic controller the from-scratch networks are better.</li>
+        <li>A frozen network sets a ceiling. In one seed a frozen Drop that loses 8&nbsp;% of the episodes held the full chain near 90&nbsp;% for the whole last stage.</li>
+        <li>Both baselines start every stage with new networks. Baselines that are trained further from the previous stage were not tested and would probably narrow the gap in steps.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────── experiment 3 ───────────────────────────── -->
+<section id="exp3">
+  <div class="wrap">
+    <p class="kicker">Experiment 3</p>
+    <h2>A generated family of sixteen tasks <span class="badge">additional result, not in the letter</span></h2>
+    <div class="narrow">
+      <p><strong>Question.</strong> What does the PRAG generator buy against classical reinforcement learning with hand-crafted tasks and rewards, when the tasks are not chosen by hand at all?</p>
+      <p><strong>Setup.</strong> From fifteen lines of setup (a robot, three objects, six ProtoActions, three predicates) the generator samples sequences and keeps the ones that do not go in circles. Of 224 different orders of ProtoActions exactly 16 remain, none longer than six:</p>
+      <p class="mono" style="font-size:14.5px">A · AG · AW · AGD · AGM · AGR · AGMD · AGMR · AGRD · AGRM · AGMDW · AGMRD · AGRDW · AGRMD · AGMRDW · AGRMDW</p>
+      <p>Four methods learn the whole family, each task until 90&nbsp;% success in two evaluations in a row or a cap of 39.3 million steps:</p>
+      <ul class="points">
+        <li><span class="dot library"></span><strong>PRAG library:</strong> MultiPPO on Protorewards with one library of six networks. A network is trained only when a task needs a ProtoAction the library lacks or falls below 90&nbsp;%; every other task is first tested untrained.</li>
+        <li><span class="dot scratch"></span><strong>PRAG, per task:</strong> the same generated tasks and Protorewards, new networks for every task.</li>
+        <li><span class="dot classical"></span><strong>Classical, per task:</strong> PPO with a reward put together by hand for every task, one new network per task.</li>
+        <li><span class="dot kept"></span><strong>Classical, one network:</strong> the same, with one network kept from task to task (three seeds).</li>
+      </ul>
+    </div>
+
+    <figure class="picture">
+      <img src="media/figures/exp3_tasks_solved.png" loading="lazy" alt="Tasks learned of the sixteen against the training steps spent. The PRAG library reaches about 16 tasks within 90 million steps; PRAG per task reaches 14 after about 360 million; classical per task 7 after about 470 million; classical with one network about 5.">
+      <figcaption>Tasks at 90&nbsp;% success against the steps spent on the family. Thick line: mean over the seeds. Thin lines: single seeds.</figcaption>
+    </figure>
+
+    <div class="table-wrap">
+      <table>
+        <caption><strong>The family as a whole</strong> (mean ± SD over the seeds; success with sampled actions on 4,096 episodes per task and seed).</caption>
+        <thead>
+          <tr><th>Method</th><th>Seeds</th><th>Trainings</th><th>Tasks at 90 %<br>(of 16)</th><th>Steps spent<br>(millions)</th><th>Against<br>the library</th><th>Success after training,<br>mean of the tasks (%)</th><th>Training time<br>(minutes)</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="dot library"></span>PRAG library</td><td>7</td><td>7.1</td><td class="best">15.9 (15–16)</td><td class="best">55.1 ± 17.9</td><td>1×</td><td class="best">96.1 ± 0.9</td><td class="best">5.8 ± 2.3</td></tr>
+          <tr><td><span class="dot scratch"></span>PRAG, per task</td><td>7</td><td>16</td><td>14.1 (13–16)</td><td>324.7 ± 20.7</td><td>5.9×</td><td>94.8 ± 1.9</td><td>39.9 ± 2.2</td></tr>
+          <tr><td><span class="dot classical"></span>Classical, per task</td><td>7</td><td>16</td><td>7.0 (7–7)</td><td>446.3 ± 15.1</td><td>8.1×</td><td>77.5 ± 2.3</td><td>44.8 ± 2.2</td></tr>
+          <tr><td><span class="dot kept"></span>Classical, one network</td><td>3</td><td>16</td><td>4.7 (1–8)</td><td>508.6 ± 91.5</td><td>10.6×</td><td>55.8 ± 39.7</td><td>32.5 ± 3.2</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <h4>The six-part task AGMRDW</h4>
+    <div class="videos three">
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp3_agmrdw_library_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp3_agmrdw_library_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag ok">solved</span><span class="dot library"></span><strong>PRAG library.</strong> Solves 93.6 ± 1.5&nbsp;% of the scenes.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp3_agmrdw_per_task_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp3_agmrdw_per_task_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag ok">solved</span><span class="dot scratch"></span><strong>PRAG, per task.</strong> Solves 95.7 ± 2.2&nbsp;% of the scenes, after 21.1 million steps for this task alone.</figcaption>
+      </figure>
+      <figure class="clip">
+        <video controls muted loop playsinline preload="none" poster="media/posters/exp3_agmrdw_classical_not_solved.jpg" width="640" height="532">
+          <source src="media/videos/exp3_agmrdw_classical_not_solved.mp4" type="video/mp4">
+        </video>
+        <figcaption><span class="tag fail">not solved</span><span class="dot classical"></span><strong>Classical, per task.</strong> Solves 63.6 ± 8.4&nbsp;% of the scenes after the full 39.3 million steps; this is one of the scenes it fails.</figcaption>
+      </figure>
+    </div>
+
+    <div class="narrow">
+      <h3>What it shows</h3>
+      <ul class="points">
+        <li><strong>No task and no reward is written by hand.</strong> The family, the order of training and the test of every part come from the generator, and the same six Protorewards serve all sixteen tasks.</li>
+        <li><strong>The library learns the family in 55 million steps and 7 trainings.</strong> New networks per task need 5.9 times the steps, classical PPO 8.1 times (the library is lower in 7 of 7 seeds for both, Wilcoxon p = 0.016).</li>
+        <li><strong>Most of the other tasks need no training.</strong> After six trainings along the longest task, 62 of the 70 pairs of held-out task and seed are at 90&nbsp;% before any training on the task.</li>
+        <li><strong>Classical PPO learns the same 7 tasks in every seed</strong>, all the tasks without a Drop. The nine tasks with a Drop end at the cap, mostly between 30 and 84&nbsp;%.</li>
+        <li><strong>One network kept from task to task forgets.</strong> At the end of the run it still solves A, AG and sometimes AW, and 36.7&nbsp;% on the mean of the tasks.</li>
+      </ul>
+    </div>
+
+    <figure class="picture small">
+      <img src="media/figures/exp3_library_untrained.png" loading="lazy" alt="Bar chart of the library's success before any training on ten held-out tasks: between 89.7 and 98.4 percent on the mean over seven seeds.">
+      <figcaption>The library on the ten tasks beside the longest one, before any training on them. Bar: mean over the seeds. Dots: single seeds.</figcaption>
+    </figure>
+
+    <details>
+      <summary>Success on every task, and the table task by task</summary>
+      <figure class="picture">
+        <img src="media/figures/exp3_success_map.png" loading="lazy" alt="Heat map of success on each of the sixteen tasks for the PRAG library, PRAG per task, classical per task and the classical kept network.">
+        <figcaption>Success on every generated task in %, mean over the seeds.</figcaption>
+      </figure>
+      <div class="table-wrap">
+        <table class="dense">
+          <caption><strong>Task by task.</strong> Steps of the task's training until 90&nbsp;% (mean over the seeds, in millions; in brackets the seeds that reached it) and success after the task&#39;s training (%, mean ± SD). Highest success of a row in bold.</caption>
+          <thead>
+            <tr>
+              <th rowspan="2" class="text">Task</th>
+              <th class="group" colspan="2">PRAG library</th>
+              <th class="group" colspan="2">PRAG, per task</th>
+              <th class="group" colspan="2">Classical, per task</th>
+              <th class="group" colspan="2">Classical, one network</th>
+            </tr>
+            <tr>
+              <th class="left-rule">steps</th><th>success</th>
+              <th class="left-rule">steps</th><th>success</th>
+              <th class="left-rule">steps</th><th>success</th>
+              <th class="left-rule">steps</th><th>success</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td class="text mono">A</td><td class="left-rule">5.3 (7/7)</td><td>99.8 ± 0.4</td><td class="left-rule">4.8 (7/7)</td><td>99.8 ± 0.4</td><td class="left-rule">4.8 (7/7)</td><td>99.9 ± 0.1</td><td class="left-rule">5.9 (3/3)</td><td class="best">100.0 ± 0.0</td></tr>
+            <tr><td class="text mono">AG</td><td class="left-rule">4.5 (7/7)</td><td>99.8 ± 0.3</td><td class="left-rule">4.8 (7/7)</td><td class="best">100.0 ± 0.0</td><td class="left-rule">5.9 (7/7)</td><td>99.9 ± 0.1</td><td class="left-rule">≥ 21.6 (2/3)</td><td>66.6 ± 57.7</td></tr>
+            <tr><td class="text mono">AGM</td><td class="left-rule">4.8 (7/7)</td><td>99.3 ± 0.7</td><td class="left-rule">6.5 (7/7)</td><td class="best">100.0 ± 0.1</td><td class="left-rule">7.9 (7/7)</td><td>99.7 ± 0.2</td><td class="left-rule">≥ 15.1 (2/3)</td><td>66.1 ± 57.3</td></tr>
+            <tr><td class="text mono">AGMR</td><td class="left-rule">3.7 (7/7)</td><td class="best">98.0 ± 1.1</td><td class="left-rule">10.1 (7/7)</td><td>97.4 ± 1.9</td><td class="left-rule">19.9 (7/7)</td><td>95.4 ± 1.4</td><td class="left-rule">≥ 34.1 (1/3)</td><td>62.9 ± 54.5</td></tr>
+            <tr><td class="text mono">AGMRD</td><td class="left-rule">≥ 13.2 (6/7)</td><td>94.1 ± 1.5</td><td class="left-rule">16.6 (7/7)</td><td class="best">96.3 ± 2.5</td><td class="left-rule">– (0/7)</td><td>57.6 ± 18.8</td><td class="left-rule">– (0/3)</td><td>35.4 ± 30.9</td></tr>
+            <tr><td class="text mono">AGMRDW</td><td class="left-rule">5.1 (7/7)</td><td>93.6 ± 1.5</td><td class="left-rule">21.1 (7/7)</td><td class="best">95.7 ± 2.2</td><td class="left-rule">– (0/7)</td><td>63.6 ± 8.4</td><td class="left-rule">– (0/3)</td><td>43.2 ± 37.5</td></tr>
+            <tr><td class="text mono">AGMD</td><td class="left-rule">0.6 (7/7)</td><td>95.2 ± 1.7</td><td class="left-rule">25.8 (7/7)</td><td class="best">96.0 ± 3.0</td><td class="left-rule">– (0/7)</td><td>76.4 ± 6.5</td><td class="left-rule">≥ 34.1 (1/3)</td><td>58.6 ± 42.9</td></tr>
+            <tr><td class="text mono">AGMDW</td><td class="left-rule">0.0 (7/7)</td><td>94.6 ± 2.3</td><td class="left-rule">25.8 (7/7)</td><td class="best">95.0 ± 2.5</td><td class="left-rule">– (0/7)</td><td>67.5 ± 9.6</td><td class="left-rule">≥ 28.2 (1/3)</td><td>52.9 ± 48.2</td></tr>
+            <tr><td class="text mono">AGR</td><td class="left-rule">0.0 (7/7)</td><td>98.5 ± 1.2</td><td class="left-rule">11.2 (7/7)</td><td class="best">99.0 ± 0.5</td><td class="left-rule">16.6 (7/7)</td><td>96.5 ± 0.5</td><td class="left-rule">– (0/3)</td><td>44.9 ± 44.7</td></tr>
+            <tr><td class="text mono">AGRM</td><td class="left-rule">0.0 (7/7)</td><td>98.2 ± 1.0</td><td class="left-rule">9.3 (7/7)</td><td class="best">99.0 ± 0.6</td><td class="left-rule">15.7 (7/7)</td><td>95.7 ± 0.7</td><td class="left-rule">≥ 25.6 (2/3)</td><td>62.2 ± 52.5</td></tr>
+            <tr><td class="text mono">AGRMD</td><td class="left-rule">1.1 (7/7)</td><td class="best">93.1 ± 2.3</td><td class="left-rule">≥ 36.0 (4/7)</td><td>90.8 ± 6.5</td><td class="left-rule">– (0/7)</td><td>59.8 ± 12.8</td><td class="left-rule">– (0/3)</td><td>44.5 ± 39.1</td></tr>
+            <tr><td class="text mono">AGRMDW</td><td class="left-rule">0.6 (7/7)</td><td class="best">92.9 ± 2.0</td><td class="left-rule">≥ 38.8 (1/7)</td><td>81.9 ± 7.2</td><td class="left-rule">– (0/7)</td><td>45.8 ± 22.1</td><td class="left-rule">– (0/3)</td><td>40.9 ± 38.0</td></tr>
+            <tr><td class="text mono">AGRD</td><td class="left-rule">0.0 (7/7)</td><td>92.9 ± 1.9</td><td class="left-rule">16.0 (7/7)</td><td class="best">95.9 ± 2.2</td><td class="left-rule">– (0/7)</td><td>68.7 ± 5.3</td><td class="left-rule">– (0/3)</td><td>60.8 ± 42.1</td></tr>
+            <tr><td class="text mono">AGRDW</td><td class="left-rule">0.3 (7/7)</td><td>93.7 ± 1.4</td><td class="left-rule">19.7 (7/7)</td><td class="best">95.7 ± 2.0</td><td class="left-rule">– (0/7)</td><td>60.1 ± 11.9</td><td class="left-rule">– (0/3)</td><td>45.7 ± 40.3</td></tr>
+            <tr><td class="text mono">AGD</td><td class="left-rule">1.4 (7/7)</td><td class="best">93.7 ± 1.9</td><td class="left-rule">≥ 33.1 (3/7)</td><td>74.7 ± 35.2</td><td class="left-rule">– (0/7)</td><td>53.9 ± 12.0</td><td class="left-rule">– (0/3)</td><td>41.4 ± 13.4</td></tr>
+            <tr><td class="text mono">AW</td><td class="left-rule">0.6 (7/7)</td><td>99.6 ± 0.7</td><td class="left-rule">5.6 (7/7)</td><td>99.7 ± 0.7</td><td class="left-rule">4.8 (7/7)</td><td class="best">99.8 ± 0.2</td><td class="left-rule">≥ 18.4 (2/3)</td><td>66.3 ± 57.4</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </details>
+
+    <div class="limits narrow">
+      <p class="head">What it does not show</p>
+      <ul class="points">
+        <li><strong>Drop is the weak network of the library.</strong> It was retrained in three seeds, and retraining a shared network lowers tasks trained before: at the end of the run the library is at 90&nbsp;% on all 16 tasks in five seeds, on 12 in one seed and on 8 in another.</li>
+        <li><strong>Mean actions.</strong> With the mean action instead of a sampled one the library has 85.7&nbsp;% on the mean of the tasks, new networks per task 93.0&nbsp;%.</li>
+        <li><strong>Against new networks per task the advantage is steps, not tasks:</strong> they solve 14.1 of 16 tasks. In two seeds the factor in steps is 3.7 and 4.4.</li>
+        <li>One robot, one simulator, seven seeds. This experiment was run after the letter was written and is not part of it.</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────── building blocks ───────────────────────────── -->
+<section id="blocks">
+  <div class="wrap">
+    <p class="kicker">Building blocks</p>
+    <h2>What the results are built from</h2>
+    <div class="blocks">
+      <div class="block">
+        <h3>myGym 5.0: the simulator</h3>
+        <p>A modular toolkit for robotic manipulation tasks. Version 5.0 runs thousands of worlds on one GPU in the physics engine Bullet&nbsp;4 and builds a task from its chain of letters: observations, Protorewards, goal tests and resets are computed as tensors for all worlds at once.</p>
+        <p>One MultiPPO training with 4,096 worlds runs at 207,000 steps per second on an RTX&nbsp;5060&nbsp;Ti, MultiACKTR at 287,000. The CPU version with PyBullet reaches 140 to 220 steps per second per process. The trained networks run unchanged in PyBullet.</p>
+        <div class="links">
+          <a href="https://github.com/incognite-lab/myGym">Repository</a>
+          <a href="https://arxiv.org/abs/2012.11643">Paper (ICTAI 2021)</a>
+        </div>
+      </div>
+      <div class="block">
+        <h3>MultiPPO and MultiACKTR: the learners</h3>
+        <p>Multi-network reinforcement learning: one actor-critic per ProtoAction instead of one network per task. In every world the active primitive selects the network that acts. A transition trains only that network, and advantages are estimated along the episode across the networks that owned its steps.</p>
+        <p>Networks can be frozen, stored in a library and loaded into another chain. The GPU versions keep simulation, rollouts and updates on the device.</p>
+        <div class="links">
+          <a href="https://doi.org/10.1007/978-3-031-72359-9_22">Paper (ICANN 2024)</a>
+        </div>
+      </div>
+      <div class="block">
+        <h3>PRAG: the task generator</h3>
+        <p>The Procedural Action Generator creates multi-step manipulation tasks from atomic actions, objects and spatial predicates. A generated task is validated in two stages: a symbolic check of the chaining condition before any simulation, and a physical validation in the simulator.</p>
+        <p>With ProtoActions as its alphabet, every generated task comes with its reward and with the test that ends each part.</p>
+        <div class="links">
+          <a href="https://arxiv.org/abs/2507.09167">Paper (ICDL 2025)</a>
+          <a href="https://github.com/incognite-lab/myGym">In myGym: <code>prag_train.py</code></a>
+        </div>
+      </div>
+    </div>
+
+    <h3 id="theory">ProtoActions: the theory in short</h3>
+    <div class="narrow">
+      <p>The manipulation state is <strong>s = (x<sub>G</sub>, x<sub>O</sub>, c)</strong>: the pose of the gripper <em>G</em>, the pose of the object <em>O</em>, and the coupling variable <em>c</em>, which is 1 while the object is rigidly grasped. Two predicates describe spatial relations: <em>Pr(X, Y)</em> holds when X and Y are co-located, <em>Or(X, Y)</em> when their orientations are aligned.</p>
+      <p>A ProtoAction is a continuous controller and at the same time a logical operator: it is valid only in its <em>Init</em> state and guarantees its <em>Goal</em> state. Its Protoreward is the decrease of the distance that its <em>Goal</em> predicate tests.</p>
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <caption><strong>The minimal set of eight ProtoActions.</strong> τ is a target pose, P<sub>m</sub> a path with start P<sub>ms</sub> and end P<sub>me</sub>; t(·,·) is a translational and r(·,·) a rotational distance.</caption>
+        <thead>
+          <tr><th class="text"></th><th class="text">ProtoAction</th><th class="text">Observes</th><th class="text">Init state</th><th class="text">Goal state</th><th class="text">Protoreward</th></tr>
+        </thead>
+        <tbody>
+          <tr><td class="text mono"><strong>A</strong></td><td class="text">Approach</td><td class="text">G, O</td><td class="text">Pr(G), Pr(O), c = 0</td><td class="text">Pr(G, O), c = 0</td><td class="text">t(G, O)</td></tr>
+          <tr><td class="text mono"><strong>W</strong></td><td class="text">Withdraw</td><td class="text">G, O</td><td class="text">Pr(G, O), c = 0</td><td class="text">Pr(G), Pr(O), c = 0</td><td class="text">t(G, O)</td></tr>
+          <tr><td class="text mono"><strong>G</strong></td><td class="text">Grasp</td><td class="text">G, O</td><td class="text">Pr(G, O), c = 0</td><td class="text">Pr(G, O), c = 1</td><td class="text">t(G, O)</td></tr>
+          <tr><td class="text mono"><strong>D</strong></td><td class="text">Drop</td><td class="text">G, O</td><td class="text">Pr(G, O), c = 1</td><td class="text">Pr(G, O), c = 0</td><td class="text">t(G, O)</td></tr>
+          <tr><td class="text mono"><strong>M</strong></td><td class="text">Move</td><td class="text">O, τ</td><td class="text">Pr(O), Pr(τ), c = 1</td><td class="text">Pr(O, τ), c = 1</td><td class="text">t(O, τ)</td></tr>
+          <tr><td class="text mono"><strong>R</strong></td><td class="text">Rotate</td><td class="text">O, τ</td><td class="text">Or(O), Or(τ), c = 1</td><td class="text">Or(O, τ), c = 1</td><td class="text">r(O, τ)</td></tr>
+          <tr><td class="text mono"><strong>T</strong></td><td class="text">Transform</td><td class="text">O, {P<sub>m</sub>}</td><td class="text">Pr(O, P<sub>ms</sub>)</td><td class="text">Pr(O, P<sub>me</sub>)</td><td class="text">t(O, {P<sub>m</sub>})</td></tr>
+          <tr><td class="text mono"><strong>F</strong></td><td class="text">Follow</td><td class="text">O, {P<sub>m</sub>}</td><td class="text">Pr(O, P<sub>ms</sub>), Or(O, P<sub>ms</sub>)</td><td class="text">Pr(O, P<sub>me</sub>), Or(O, P<sub>me</sub>)</td><td class="text">r(O, {P<sub>m</sub>})</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="narrow">
+      <h4>Four axioms</h4>
+      <ul class="points">
+        <li><strong>Irreducibility.</strong> A long-horizon task decomposes into a finite, minimal set of atomic behaviours that cannot be subdivided without losing a meaningful state transition.</li>
+        <li><strong>Antagonistic symmetry.</strong> Every primitive has an inverse (Approach / Withdraw, Grasp / Drop) or an orthogonal complement (Move / Rotate, Transform / Follow), so sequences can be inverted to recover from failures.</li>
+        <li><strong>Deterministic state transitions.</strong> A ProtoAction is defined by its precondition and its guaranteed postcondition, and is invalid unless the current state satisfies <em>Init</em>.</li>
+        <li><strong>Automatic Protoreward pairing.</strong> Because each transition is rooted in verifiable geometry, its dense reward follows from the distance predicate of its <em>Goal</em> state. No reward is engineered for a task.</li>
+      </ul>
+
+      <h4>Chaining</h4>
+      <p>A task is an ordered sequence of ProtoActions in which the postcondition of each satisfies the precondition of the next: <strong>Goal(φ<sub>i</sub>) ⊆ Init(φ<sub>i+1</sub>)</strong>. The condition is checked symbolically for any candidate chain, which is what the generator does, and at run time it localizes failures: if the object is dropped, the precondition of Move no longer holds and the system falls back to Approach.</p>
+
+      <h4>What is proved</h4>
+      <ul class="points">
+        <li>Grasp and Drop cannot be built from any composition of continuous spatial primitives: a continuous map cannot pass between the two values of <em>c</em>.</li>
+        <li>Move cannot be built from Approach, which acts while the object is not coupled and therefore does not move it.</li>
+        <li>Move and Rotate form an irreducible basis of object displacement, position and orientation.</li>
+        <li>Point-to-point actions cannot replace Transform and Follow, because endpoints impose no obligation on the motion between them.</li>
+        <li>Any rigid-body manipulation task definable over the state space is a finite composition of ProtoActions.</li>
+      </ul>
+    </div>
+
+    <div class="table-wrap" style="max-width:780px">
+      <table>
+        <caption><strong>Everyday manipulation tasks as chains</strong> (selection).</caption>
+        <thead><tr><th class="text">Task</th><th class="text">ProtoAction chain</th></tr></thead>
+        <tbody>
+          <tr><td class="text">Lift</td><td class="text mono">A → G → M</td></tr>
+          <tr><td class="text">Push</td><td class="text mono">A → M</td></tr>
+          <tr><td class="text">Pick &amp; place</td><td class="text mono">A → G → M → D</td></tr>
+          <tr><td class="text">Pick &amp; rotate</td><td class="text mono">A → G → R → D</td></tr>
+          <tr><td class="text">Insert</td><td class="text mono">A → G → T</td></tr>
+          <tr><td class="text">Open, close</td><td class="text mono">A → G → F → D</td></tr>
+          <tr><td class="text">Press, switch, turn</td><td class="text mono">A → T</td></tr>
+          <tr><td class="text">Screw</td><td class="text mono">A → G → R → D → G → R → D</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="limits narrow">
+      <p class="head">Limits of the framework and of the evidence</p>
+      <p>Completeness holds for rigid bodies and one gripper–object pair at a time; deformable objects, fluids, forces and compliance are outside it. All results are from simulation with exact state and a kinematic grasp, on one robot. Six of the eight primitives were trained; Transform and Follow were not.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ───────────────────────────── citation ───────────────────────────── -->
+<section id="cite">
+  <div class="wrap"><div class="narrow">
+    <h2>Citation</h2>
+<pre class="bibtex">@unpublished{vavrecka2026protoactions,
+  title  = {ProtoActions: A Minimal, Formal Set of Composable Primitives
+            for Long-Horizon Robotic Manipulation},
+  author = {Vavrecka, Michal},
+  note   = {Manuscript},
+  year   = {2026}
+}</pre>
+    <p class="note">Related work by the same group: <a href="https://arxiv.org/abs/2012.11643">myGym</a> (ICTAI 2021), <a href="https://doi.org/10.1007/978-3-031-72359-9_22">Modular Reinforcement Learning in Long-Horizon Manipulation Tasks</a> (ICANN 2024), <a href="https://arxiv.org/abs/2507.09167">PRAG</a> (ICDL 2025).</p>
+  </div></div>
+</section>
+
+</main>
+
+<footer>
+  <div class="wrap">
+    <p>Experiments ran in <a href="https://github.com/incognite-lab/myGym">myGym 5.0</a> on one RTX 5060 Ti. Videos show the final networks of seed 1.</p>
+  </div>
+</footer>
+
+<script src="js/main.js"></script>
+</body>
+</html>
